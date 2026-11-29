@@ -229,6 +229,7 @@ tbody tr.sel{background:color-mix(in srgb,var(--focus) 18%,transparent)}
     </label>
     <label for="fBond">Bonding location<select id="fBond"></select></label>
     <label for="fAcrylic">Alternative<select id="fAcrylic"><option value="">All panels</option><option value="acrylic">🔵 Acrylic only</option></select></label>
+    <button class="btn" id="clearAcrylic" type="button" title="Remove all acrylic flags">Clear acrylic flags</button>
     <label for="fSearch">Activity ID<input id="fSearch" type="search" placeholder="e.g. IG5-AT-ST" autocomplete="off"></label>
     <button class="btn" id="reset" type="button">Reset</button>
     <div class="uploads">
@@ -465,7 +466,13 @@ $("fSub").onchange=e=>{F.sub=e.target.value;buildFilters();applyAll();};
 $("fCat").onchange=e=>{F.cat=e.target.value;buildFilters();applyAll();};
 $("fLevel").onchange=e=>{F.level=e.target.value;applyAll();};
 $("fBond").onchange=e=>{F.bond=e.target.value;applyAll();};
-$("fAcrylic").onchange=e=>{F.acrylic=e.target.value==="acrylic";applyAll()};
+$("fAcrylic").onchange=e=>{F.acrylic=e.target.value==="acrylic";applyAll();};
+$("clearAcrylic").onclick=async()=>{
+  if(!confirm("Clear all acrylic flags and start fresh?"))return;
+  await fetch("api/acrylic",{method:"DELETE"});
+  acrylicFlags={};F.acrylic=false;$("fAcrylic").value="";
+  applyAll();toast("All acrylic flags cleared.");
+};
 let qT;$("fSearch").oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>{F.q=e.target.value.trim().toUpperCase();applyAll();},180);};
 $("reset").onclick=()=>{F.group=F.sub=F.cat=F.level=F.bond=F.q="";F.acrylic=false;F.statuses=new Set();$("fSearch").value="";$("fAcrylic").value="";select(null);buildFilters();applyAll();view3d&&view3d.fit();};
 

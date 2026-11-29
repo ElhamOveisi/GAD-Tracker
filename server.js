@@ -435,6 +435,10 @@ async function api(req, res, p) {
     const flags = fs.existsSync(ACRYLIC) ? readJSON(ACRYLIC) : {};
     return send(res, 200, flags);
   }
+  if (p === "/api/acrylic" && req.method === "DELETE") {
+    fs.writeFileSync(ACRYLIC, "{}");
+    return send(res, 200, { ok: true });
+  }
   const acrylicToggle = p.match(/^\/api\/acrylic\/(.+)$/);
   if (acrylicToggle && req.method === "POST") {
     const id = decodeURIComponent(acrylicToggle[1]);
