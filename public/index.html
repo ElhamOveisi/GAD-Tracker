@@ -630,7 +630,7 @@ function select(obj,zoom){
   // Add note form
   const nameSelect=el("select",{class:"note-name"});
   nameSelect.append(el("option",{value:""},"— Select your name —"));
-  const noPasswordUsers=new Set(["Islam","Mahmoud"]);
+  const noPasswordUsers=new Set(["Islam","Mahmoud","Elham"]);
   fetch("api/notes-users").then(r=>r.json()).then(names=>{for(const n of names)nameSelect.append(el("option",{value:n},n));}).catch(()=>{});
   nameSelect.addEventListener("change",()=>{passIn.style.display=noPasswordUsers.has(nameSelect.value)?"none":"";});
   const passIn=el("input",{type:"password",placeholder:"Your password",class:"note-name",maxlength:"80"});
