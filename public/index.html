@@ -145,11 +145,11 @@ tbody tr.sel{background:color-mix(in srgb,var(--focus) 18%,transparent)}
 .note-reply-btn{background:none;border:none;color:var(--muted);font-size:11px;cursor:pointer;padding:4px 0 0;text-align:left}
 .note-reply-btn:hover{color:var(--ink)}
 .note-reply-form{flex-direction:column;gap:4px;margin-top:6px;padding-left:12px;border-left:2px solid var(--line)}
-.acrylic-badge{display:inline-flex;align-items:center;gap:4px;background:#f0f4ff;color:#2c5aa0;border:1px solid #b3c6f0;border-radius:4px;font-size:11px;font-weight:600;padding:1px 7px;vertical-align:middle;white-space:nowrap}
-.acrylic-btn{font:500 12px var(--font-ui);border:1px solid #b3c6f0;background:#f0f4ff;color:#2c5aa0;padding:4px 10px;border-radius:5px;cursor:pointer}
-.acrylic-btn:hover{background:#dce8ff}
-.acrylic-btn.on{background:#2c5aa0;color:#fff;border-color:#2c5aa0}
-.acrylic-btn.on:hover{background:#1e4080}
+.acrylic-badge{display:inline-flex;align-items:center;gap:4px;background:#fff8e6;color:#7a5500;border:1px solid #f0c97a;border-radius:4px;font-size:11px;font-weight:600;padding:1px 7px;vertical-align:middle;white-space:nowrap}
+.acrylic-btn{font:500 12px var(--font-ui);border:1px solid #f0c97a;background:#fff8e6;color:#7a5500;padding:4px 10px;border-radius:5px;cursor:pointer}
+.acrylic-btn:hover{background:#ffe9a0}
+.acrylic-btn.on{background:#ffb733;color:#3d2a00;border-color:#e09c00}
+.acrylic-btn.on:hover{background:#e09c00}
 .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}
 .checks .card p{margin:0 0 8px;color:var(--muted);font-size:13px;max-width:65ch}
 .count{font:600 13px var(--font-ui);background:var(--soft);border-radius:10px;padding:1px 8px;margin-left:6px;color:var(--ink)}
@@ -596,7 +596,7 @@ function drawLegend(counts){const L=$("legend");L.replaceChildren();for(const s 
   const d=el("div",{style:"opacity:"+(dim?".35":"1")+";border-radius:4px;padding:1px 4px"},el("i",{class:"sw",style:"background:"+COLOR[s]}),s);
   L.append(d);}
   const acrylicCount=Object.keys(acrylicFlags).length;
-  if(acrylicCount){const d=el("div",{style:"border-radius:4px;padding:1px 4px;border:1px solid #b3c6f0;background:#f0f4ff"},el("i",{class:"sw",style:"background:#3db8ff;border-radius:50%"}),el("span",{style:"color:#2c5aa0;font-weight:600"},"🔵 Acrylic alt."),el("span",{style:"color:#2c5aa0;font-weight:600;margin-left:4px"},fmt(acrylicCount)));L.append(d);}}
+  if(acrylicCount){const d=el("div",{style:"border-radius:4px;padding:1px 4px;border:1px solid #f0c97a;background:#fff8e6"},el("i",{class:"sw",style:"background:#ffb733;border-radius:50%"}),el("span",{style:"color:#7a5500;font-weight:600"},"🟡 Acrylic alt."),el("span",{style:"color:#7a5500;font-weight:600;margin-left:4px"},fmt(acrylicCount)));L.append(d);}}
 function drawDonut(counts,total){
   const svg=$("donut");svg.replaceChildren();const NS="http://www.w3.org/2000/svg";const R=54,r=36,cx=66,cy=66;let a0=-Math.PI/2;
   const mk=(t,at)=>{const e=document.createElementNS(NS,t);for(const k in at)e.setAttribute(k,at[k]);return e;};
@@ -612,7 +612,7 @@ function drawDonut(counts,total){
   const L=$("dlegend");L.replaceChildren();
   for(const s of ORDER){const v=counts[s]||0;if(!v)continue;L.append(el("div",null,el("i",{class:"sw",style:"background:"+COLOR[s]}),el("span",null,s),el("span",null,fmt(v)),el("em",null,p1(pct(v,total)))));}
   const acrylicCount=Object.keys(acrylicFlags).length;
-  if(acrylicCount){L.append(el("div",{style:"margin-top:4px;border-top:1px solid var(--line);padding-top:4px"},el("i",{class:"sw",style:"background:#3db8ff;border-radius:50%"}),el("span",{style:"color:#2c5aa0;font-weight:600"},"Acrylic alt."),el("span",{style:"color:#2c5aa0;font-weight:600"},fmt(acrylicCount)),el("em",null,"")));}
+  if(acrylicCount){L.append(el("div",{style:"margin-top:4px;border-top:1px solid var(--line);padding-top:4px"},el("i",{class:"sw",style:"background:#ffb733;border-radius:50%"}),el("span",{style:"color:#7a5500;font-weight:600"},"Acrylic alt."),el("span",{style:"color:#7a5500;font-weight:600"},fmt(acrylicCount)),el("em",null,"")));}
 }
 const TABLE_MAX=1500;
 function drawTable(rows,extra){
@@ -1096,8 +1096,8 @@ function createViewer(g){
   function recolor(){
     const t=acrylicPulse;
     // pulse: oscillate between cyan and bright white so it catches the eye
-    const pulse=0.55+0.45*Math.sin(t);
-    const ac=[Math.round(30+pulse*225),Math.round(180+pulse*75),Math.round(255)]; // cyan→white
+    const pulse=0.5+0.5*Math.sin(t);
+    const ac=[Math.round(255),Math.round(200+pulse*55),Math.round(120+pulse*135)]; // warm amber→cream
     for(let p=0;p<n;p++){
       const st=panelStatus(panels[p]);
       let c=hexRGB(COLOR[st]||"#888888");
