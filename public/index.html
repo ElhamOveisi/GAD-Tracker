@@ -145,6 +145,11 @@ tbody tr.sel{background:color-mix(in srgb,var(--focus) 18%,transparent)}
 .note-reply-btn{background:none;border:none;color:var(--muted);font-size:11px;cursor:pointer;padding:4px 0 0;text-align:left}
 .note-reply-btn:hover{color:var(--ink)}
 .note-reply-form{flex-direction:column;gap:4px;margin-top:6px;padding-left:12px;border-left:2px solid var(--line)}
+.acrylic-badge{display:inline-flex;align-items:center;gap:4px;background:#f0f4ff;color:#2c5aa0;border:1px solid #b3c6f0;border-radius:4px;font-size:11px;font-weight:600;padding:1px 7px;vertical-align:middle;white-space:nowrap}
+.acrylic-btn{font:500 12px var(--font-ui);border:1px solid #b3c6f0;background:#f0f4ff;color:#2c5aa0;padding:4px 10px;border-radius:5px;cursor:pointer}
+.acrylic-btn:hover{background:#dce8ff}
+.acrylic-btn.on{background:#2c5aa0;color:#fff;border-color:#2c5aa0}
+.acrylic-btn.on:hover{background:#1e4080}
 .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}
 .checks .card p{margin:0 0 8px;color:var(--muted);font-size:13px;max-width:65ch}
 .count{font:600 13px var(--font-ui);background:var(--soft);border-radius:10px;padding:1px 8px;margin-left:6px;color:var(--ink)}
@@ -223,6 +228,7 @@ tbody tr.sel{background:color-mix(in srgb,var(--focus) 18%,transparent)}
       <div id="fStatusDrop" class="multi-sel-drop" hidden></div>
     </label>
     <label for="fBond">Bonding location<select id="fBond"></select></label>
+    <label for="fAcrylic">Alternative<select id="fAcrylic"><option value="">All panels</option><option value="acrylic">🔵 Acrylic only</option></select></label>
     <label for="fSearch">Activity ID<input id="fSearch" type="search" placeholder="e.g. IG5-AT-ST" autocomplete="off"></label>
     <button class="btn" id="reset" type="button">Reset</button>
     <div class="uploads">
@@ -371,6 +377,14 @@ let META=[]; // [aid, liftNote, guid, modelArea, type]
 let TRACKER=[]; let SOURCE="";
 let panels=[]; // per model panel: {aid,note,guid,area,type,row}
 let rowsAll=[]; // tracker rows enriched: {group,sub,desc,type,id,sqm,status,level,cat,model:[panelIdx]}
+let acrylicFlags={}; // panelId -> true if flagged as acrylic alternative
+async function loadAcrylicFlags(){try{acrylicFlags=await fetch("api/acrylic").then(r=>r.json());}catch{acrylicFlags={};}}
+async function toggleAcrylic(panelId){
+  const res=await fetch("api/acrylic/"+encodeURIComponent(panelId),{method:"POST"});
+  const d=await res.json();
+  if(d.acrylic)acrylicFlags[panelId]={};else delete acrylicFlags[panelId];
+  return !!d.acrylic;
+}
 let rowsFiltered=[]; // current filtered subset used by both drawTable and drawSummary
 // a repeated tracker row whose twin is already matched to the panel: a tracker duplicate, not a missing panel
 function isExtraDup(r){return !LIFT_SUBS.has(r.sub)&&rowsAll.some(o=>o!==r&&o.key===r.key&&o.model.length);}
@@ -443,7 +457,7 @@ function updateStatusBtn(){
 // toggle dropdown open/close
 $("fStatusBtn").onclick=()=>{const d=$("fStatusDrop");d.hidden=!d.hidden;};
 document.addEventListener("click",e=>{if(!e.target.closest("label")&&!e.target.closest("#fStatusDrop")&&e.target!=$("fStatusBtn"))$("fStatusDrop").hidden=true;});
-function placePass(r){return(!F.group||r.group===F.group)&&(!F.sub||r.sub===F.sub)&&(!F.cat||r.cat===F.cat)&&(!F.level||r.level===F.level)&&(!F.bond||r.bondingLocation===F.bond)&&(!F.q||r.id.toUpperCase().includes(F.q));}
+function placePass(r){return(!F.group||r.group===F.group)&&(!F.sub||r.sub===F.sub)&&(!F.cat||r.cat===F.cat)&&(!F.level||r.level===F.level)&&(!F.bond||r.bondingLocation===F.bond)&&(!F.acrylic||acrylicFlags[r.id])&&(!F.q||r.id.toUpperCase().includes(F.q));}
 function rowPass(r){return placePass(r)&&(!F.statuses.size||F.statuses.has(r.status));}
 function panelPass(p){if(p.row)return rowPass(p.row);return !F.group&&!F.sub&&(!F.cat||p.cat===F.cat)&&(!F.level||p.level===F.level)&&(!F.statuses.size||F.statuses.has(NOT_IN_TRACKER[0]))&&(!F.q||p.aid.toUpperCase().includes(F.q));}
 $("fGroup").onchange=e=>{F.group=e.target.value;F.sub="";buildFilters();applyAll();};
@@ -451,8 +465,9 @@ $("fSub").onchange=e=>{F.sub=e.target.value;buildFilters();applyAll();};
 $("fCat").onchange=e=>{F.cat=e.target.value;buildFilters();applyAll();};
 $("fLevel").onchange=e=>{F.level=e.target.value;applyAll();};
 $("fBond").onchange=e=>{F.bond=e.target.value;applyAll();};
+$("fAcrylic").onchange=e=>{F.acrylic=e.target.value==="acrylic";applyAll()};
 let qT;$("fSearch").oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>{F.q=e.target.value.trim().toUpperCase();applyAll();},180);};
-$("reset").onclick=()=>{F.group=F.sub=F.cat=F.level=F.bond=F.q="";F.statuses=new Set();$("fSearch").value="";select(null);buildFilters();applyAll();view3d&&view3d.fit();};
+$("reset").onclick=()=>{F.group=F.sub=F.cat=F.level=F.bond=F.q="";F.acrylic=false;F.statuses=new Set();$("fSearch").value="";$("fAcrylic").value="";select(null);buildFilters();applyAll();view3d&&view3d.fit();};
 
 /* ---------- tabs ---------- */
 function showView(v){for(const b of document.querySelectorAll("nav.tabs button"))b.setAttribute("aria-selected",b.dataset.view===v);
@@ -595,7 +610,9 @@ function drawTable(rows,extra){
   $("tCount").textContent=fmt(list.length);
   const frag=document.createDocumentFragment();
   for(const it of list.slice(0,TABLE_MAX)){
-    const tr=el("tr",{class:"click"},el("td",{class:"id"},it.id),el("td",null,el("span",{class:"pill"},el("i",{style:"background:"+COLOR[it.status]}),it.status)),el("td",null,it.sub),el("td",null,it.sqm==null?"—":it.sqm.toFixed(2)));
+    const statusCell=el("td",null,el("span",{class:"pill"},el("i",{style:"background:"+COLOR[it.status]}),it.status));
+    if(acrylicFlags[it.id])statusCell.append(" ",el("span",{class:"acrylic-badge"},"🔵 Acrylic"));
+    const tr=el("tr",{class:"click"},el("td",{class:"id"},it.id),statusCell,el("td",null,it.sub),el("td",null,it.sqm==null?"—":it.sqm.toFixed(2)));
     if(selected&&(selected===it.row||selected===it.panel))tr.classList.add("sel");
     tr.onclick=()=>{select(it.row||it.panel,true);};
     frag.append(tr);}
@@ -621,6 +638,22 @@ function select(obj,zoom){
   if(pidx.length>1)add("Model elements",pidx.length+" (duplicate)");
   const close=el("button",{type:"button","aria-label":"Close"},"×");close.onclick=()=>select(null);
   const panelId=row?row.id:obj.aid;
+  // Acrylic alternative flag
+  const acrylicWrap=el("div",{style:"margin:10px 0 4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"});
+  const acrylicIsOn=()=>!!acrylicFlags[panelId];
+  const acrylicBadge=acrylicIsOn()?el("span",{class:"acrylic-badge"},"🔵 Acrylic alternative"):null;
+  const acrylicToggleBtn=el("button",{type:"button",class:"acrylic-btn"+(acrylicIsOn()?" on":"")},acrylicIsOn()?"✓ Marked as Acrylic alternative":"Mark as Acrylic alternative");
+  acrylicToggleBtn.onclick=async()=>{
+    acrylicToggleBtn.disabled=true;
+    const now=await toggleAcrylic(panelId);
+    acrylicToggleBtn.textContent=now?"✓ Marked as Acrylic alternative":"Mark as Acrylic alternative";
+    acrylicToggleBtn.className="acrylic-btn"+(now?" on":"");
+    acrylicToggleBtn.disabled=false;
+    drawTable(rowsFiltered,[]);
+  };
+  acrylicWrap.append(acrylicToggleBtn);
+  if(acrylicIsOn())acrylicWrap.append(el("span",{class:"acrylic-badge"},"🔵 Acrylic alternative"));
+  dl.append(el("dt",null,"Alternative"),el("dd",null,acrylicWrap));
   // Notes section
   const notesWrap=el("div",{class:"notes-wrap"});
   const notesTitle=el("h4",{class:"notes-heading"},"Notes");
@@ -1110,7 +1143,7 @@ function createViewer(g){
     const base=MODEL?`api/model/files/${encodeURIComponent(MODEL.id)}/`:"data/";
     const meta=await fetch(base+"meta.json").then(r=>{if(!r.ok)throw new Error("model data not found");return r.json();});
     META=meta;$("oldModelNote").hidden=!(META.length&&META[0].length<7);$("stamp").textContent=MODEL?`Model: ${MODEL.source} · ${fmt(MODEL.panels||META.length)} panels · loaded ${when(MODEL.savedAt)}`:(cfg.stamp||"");
-    $("uplIfcLabel").hidden=!(SERVER.api&&SERVER.uploadsEnabled);loadModelHistory();pollJob(true);currentInfo=tr.info;loadTracker(tr.rows,tr.info?describe(tr.info):(cfg.source||""));loadHistory();
+    $("uplIfcLabel").hidden=!(SERVER.api&&SERVER.uploadsEnabled);loadModelHistory();pollJob(true);currentInfo=tr.info;loadTracker(tr.rows,tr.info?describe(tr.info):(cfg.source||""));loadHistory();loadAcrylicFlags();
   }catch(err){$("loading").textContent="Couldn't load the tracker data ("+err.message+").";return;}
   try{
     const g=await decodeGeo((MODEL?`api/model/files/${encodeURIComponent(MODEL.id)}/`:"data/")+"model.bin");view3d=createViewer(g);

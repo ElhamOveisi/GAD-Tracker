@@ -30,6 +30,7 @@ const STORE =
 const HISTORY = path.join(STORE, "history");
 const CURRENT = path.join(STORE, "tracker.json");
 const NOTES = path.join(STORE, "notes.json");
+const ACRYLIC = path.join(STORE, "acrylic.json");
 const SEED = path.join(STORE, "seed.json");
 const MODELS = path.join(STORE, "models");
 const UPLOADS = path.join(STORE, "uploads");
@@ -429,6 +430,24 @@ async function api(req, res, p) {
     fs.writeFileSync(NOTES, JSON.stringify(all));
     return send(res, 200, { ok: true });
   }
+  // Acrylic flag — GET all flags, POST toggle for a panel (no auth required)
+  if (p === "/api/acrylic" && req.method === "GET") {
+    const flags = fs.existsSync(ACRYLIC) ? readJSON(ACRYLIC) : {};
+    return send(res, 200, flags);
+  }
+  const acrylicToggle = p.match(/^\/api\/acrylic\/(.+)$/);
+  if (acrylicToggle && req.method === "POST") {
+    const id = decodeURIComponent(acrylicToggle[1]);
+    const flags = fs.existsSync(ACRYLIC) ? readJSON(ACRYLIC) : {};
+    if (flags[id]) {
+      delete flags[id];
+    } else {
+      flags[id] = { at: new Date().toISOString() };
+    }
+    fs.writeFileSync(ACRYLIC, JSON.stringify(flags));
+    return send(res, 200, { acrylic: !!flags[id] });
+  }
+
   const replyPost = p.match(/^\/api\/notes\/(.+)\/reply\/(\d+)$/);
   if (replyPost && req.method === "POST") {
     const body = await readBody(req);
