@@ -379,11 +379,13 @@ let TRACKER=[]; let SOURCE="";
 let panels=[]; // per model panel: {aid,note,guid,area,type,row}
 let rowsAll=[]; // tracker rows enriched: {group,sub,desc,type,id,sqm,status,level,cat,model:[panelIdx]}
 let acrylicFlags={}; // panelId -> true if flagged as acrylic alternative
-async function loadAcrylicFlags(){try{acrylicFlags=await fetch("api/acrylic").then(r=>r.json());}catch{acrylicFlags={};}}
+function applyAcrylic3d(){if(view3d)view3d.setAcrylic(new Set(Object.keys(acrylicFlags)));}
+async function loadAcrylicFlags(){try{acrylicFlags=await fetch("api/acrylic").then(r=>r.json());}catch{acrylicFlags={};} applyAcrylic3d();}
 async function toggleAcrylic(panelId){
   const res=await fetch("api/acrylic/"+encodeURIComponent(panelId),{method:"POST"});
   const d=await res.json();
   if(d.acrylic)acrylicFlags[panelId]={};else delete acrylicFlags[panelId];
+  applyAcrylic3d();
   return !!d.acrylic;
 }
 let rowsFiltered=[]; // current filtered subset used by both drawTable and drawSummary
@@ -470,7 +472,7 @@ $("fAcrylic").onchange=e=>{F.acrylic=e.target.value==="acrylic";applyAll();};
 $("clearAcrylic").onclick=async()=>{
   if(!confirm("Clear all acrylic flags and start fresh?"))return;
   await fetch("api/acrylic",{method:"DELETE"});
-  acrylicFlags={};F.acrylic=false;$("fAcrylic").value="";
+  acrylicFlags={};F.acrylic=false;$("fAcrylic").value="";applyAcrylic3d();
   applyAll();toast("All acrylic flags cleared.");
 };
 let qT;$("fSearch").oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>{F.q=e.target.value.trim().toUpperCase();applyAll();},180);};
@@ -1084,9 +1086,26 @@ function createViewer(g){
   function loop(){if(dirty&&!$("view-model").hidden){draw(false);dirty=false;}requestAnimationFrame(loop);}
   function resize(){const r=cv.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);const w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}dirty=true;}
   new ResizeObserver(resize).observe(cv);resize();
+  let acrylicSet=new Set(); // panel indices flagged as acrylic
+  let acrylicPulse=0; // animation phase
+  let acrylicAnimId=null;
   function recolor(){
-    for(let p=0;p<n;p++){const st=panelStatus(panels[p]);let c=hexRGB(COLOR[st]||"#888888");if(hl.has(p))c=[255,214,10];for(let v=vStart[p];v<vStart[p+1];v++){col[v*3]=c[0];col[v*3+1]=c[1];col[v*3+2]=c[2];}}
+    const t=acrylicPulse;
+    // pulse: oscillate between cyan and bright white so it catches the eye
+    const pulse=0.55+0.45*Math.sin(t);
+    const ac=[Math.round(30+pulse*225),Math.round(180+pulse*75),Math.round(255)]; // cyan→white
+    for(let p=0;p<n;p++){
+      const st=panelStatus(panels[p]);
+      let c=hexRGB(COLOR[st]||"#888888");
+      if(hl.has(p))c=[255,214,10];
+      else if(acrylicSet.has(p))c=ac;
+      for(let v=vStart[p];v<vStart[p+1];v++){col[v*3]=c[0];col[v*3+1]=c[1];col[v*3+2]=c[2];}}
     gl.bindBuffer(gl.ARRAY_BUFFER,colBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,col);dirty=true;}
+  function acrylicAnimate(){
+    acrylicPulse+=0.07;recolor();
+    acrylicAnimId=requestAnimationFrame(acrylicAnimate);}
+  function startAcrylicAnim(){if(!acrylicAnimId)acrylicAnimId=requestAnimationFrame(acrylicAnimate);}
+  function stopAcrylicAnim(){if(acrylicAnimId){cancelAnimationFrame(acrylicAnimId);acrylicAnimId=null;}}
   function rebuild(){nA=0;nG=0;for(let p=0;p<n;p++){const a=tStart[p]*3,b=tStart[p+1]*3;if(visible[p]||hl.has(p)){idxA.set(gidx.subarray(a,b),nA);nA+=b-a;}else if(!hideFiltered){idxG.set(gidx.subarray(a,b),nG);nG+=b-a;}}
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibA);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idxA.subarray(0,nA),gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibG);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idxG.subarray(0,nG),gl.DYNAMIC_DRAW);dirty=true;}
@@ -1130,6 +1149,11 @@ function createViewer(g){
     fit(){const list=[];for(let p=0;p<n;p++)if(visible[p])list.push(p);frame(list.length?list:[...Array(n).keys()]);},
     view(v){if(v==="fit"){api.fit();return;}const [y,p]=views[v];cam.yaw=y;cam.pitch=p;api.fit();},
     ghost(on){showGhost=on;hideFiltered=!on;rebuild();dirty=true;},
+    setAcrylic(idSet){
+      // idSet: Set of panel Activity IDs marked as acrylic
+      acrylicSet=new Set();
+      for(let p=0;p<n;p++){const aid=panels[p].aid||panels[p].row?.id;if(aid&&idSet.has(aid))acrylicSet.add(p);}
+      if(acrylicSet.size>0)startAcrylicAnim();else{stopAcrylicAnim();recolor();}},
     set onPick(f){onPick=f;},
     redraw(){dirty=true;}
   };
