@@ -487,12 +487,6 @@ async function loadAllNotes(){
     if(!entries.length){wrap.innerHTML='<p style="color:var(--muted);font-size:13px">No notes added yet.</p>';return;}
     const flat=[];for(const [id,notes] of entries)for(let i=0;i<notes.length;i++)flat.push({id,idx:i,...notes[i]});
     flat.sort((a,b)=>b.at.localeCompare(a.at));
-    wrap.replaceChildren();
-    const cols=["Panel ID","Panel Status","Note","Author","Date / Time","Note Status"];
-    if(notesAdminKey)cols.push("");
-    const tbl=el("table",{style:"width:100%;border-collapse:collapse;font-size:13px"});
-    tbl.append(el("tr",null,...cols.map(h=>el("th",{style:"text-align:left;padding:6px 10px;border-bottom:2px solid var(--line);white-space:nowrap"},h))));
-    const fmtT=t=>new Date(t).toLocaleString("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
     // Build lookup map from live tracker data
     let trackerData=rowsAll;
     if(!trackerData.length){
@@ -503,70 +497,131 @@ async function loadAllNotes(){
       }catch(e){trackerData=[];}
     }
     const rowMap=new Map();for(const r of trackerData){if(r.id){rowMap.set(r.id,r);rowMap.set(r.id.toUpperCase(),r);}}
-    for(const n of flat){
-      const isClosed=!!n.closed;
-      const rowStyle="border-bottom:1px solid var(--line)"+(isClosed?";opacity:0.55":"");
-      const textCell=el("td",{style:"padding:6px 10px;white-space:pre-wrap;word-break:break-word;max-width:400px"+(isClosed?";text-decoration:line-through;color:var(--muted)":"")},n.text);
-      if(n.editedAt)textCell.append(el("span",{style:"font-size:11px;color:var(--muted);margin-left:6px"},"(edited)"));
-      // replies snippet in text cell
-      if(n.replies&&n.replies.length){
-        const rWrap=el("div",{style:"margin-top:6px;padding-left:8px;border-left:2px solid var(--line);text-decoration:none"});
-        for(const rp of n.replies){
-          const rDiv=el("div",{style:"font-size:12px;margin-bottom:4px"});
-          rDiv.append(el("span",{style:"font-weight:600;margin-right:6px"},rp.name),el("span",{style:"color:var(--muted)"},fmtT(rp.at)));
-          rDiv.append(el("p",{style:"margin:2px 0 0;white-space:pre-wrap;word-break:break-word"},rp.text));
-          rWrap.append(rDiv);
+    for(const n of flat){const pr=rowMap.get(n.id)||rowMap.get((n.id||"").toUpperCase());n._pStatus=pr?pr.status:"Not in tracker";}
+    const fmtT=t=>new Date(t).toLocaleString("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
+    wrap.replaceChildren();
+    // Filter state
+    const NF={id:"",pStatus:"",author:"",noteStatus:""};
+    const mkSel=(ph,vals,fkey)=>{
+      const s=el("select",{style:"font:12px var(--font-ui);border:1px solid var(--line);border-radius:4px;padding:2px 4px;background:var(--panel);color:var(--ink);max-width:150px;margin-top:3px;display:block"});
+      s.append(el("option",{value:""},ph));
+      for(const v of vals)s.append(el("option",{value:v},v));
+      s.onchange=()=>{NF[fkey]=s.value;renderNoteRows();};
+      return s;
+    };
+    // Bulk-close bar
+    const bulkBar=el("div",{style:"display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap"});
+    const selCount=el("span",{style:"font-size:13px;color:var(--muted)"},"0 selected");
+    const bulkCloseBtn=el("button",{class:"btn",type:"button",style:"font-size:12px;padding:4px 12px;display:none"},"✓ Close selected");
+    const selectAllChk=el("input",{type:"checkbox",title:"Select all visible"});
+    const updateBulkBar=()=>{
+      const checked=tbl.querySelectorAll("input.note-chk:checked").length;
+      selCount.textContent=checked+" selected";
+      bulkCloseBtn.style.display=checked?"":"none";
+      selectAllChk.checked=checked>0&&checked===tbl.querySelectorAll("input.note-chk:not(:disabled)").length;
+    };
+    selectAllChk.onchange=()=>{tbl.querySelectorAll("input.note-chk:not(:disabled)").forEach(c=>{c.checked=selectAllChk.checked;});updateBulkBar();};
+    bulkCloseBtn.onclick=async()=>{
+      const checked=[...tbl.querySelectorAll("input.note-chk:checked")];
+      if(!checked.length)return;
+      if(!confirm("Mark "+checked.length+" note(s) as closed?"))return;
+      bulkCloseBtn.disabled=true;
+      await Promise.all(checked.map(cb=>fetch("api/notes/"+encodeURIComponent(cb.dataset.pid)+"/close/"+cb.dataset.idx,{method:"POST"})));
+      await loadAllNotes();
+    };
+    bulkBar.append(selectAllChk,el("span",{style:"font-size:12px;color:var(--muted)"},"Select all"),selCount,bulkCloseBtn);
+    // Table with filter headers
+    const tbl=el("table",{style:"width:100%;border-collapse:collapse;font-size:13px"});
+    const thS="text-align:left;padding:4px 10px;border-bottom:2px solid var(--line);white-space:nowrap;vertical-align:top";
+    const idInp=el("input",{type:"text",placeholder:"Search…",style:"font:12px var(--font-ui);border:1px solid var(--line);border-radius:4px;padding:2px 6px;width:100px;background:var(--panel);color:var(--ink);margin-top:3px;display:block"});
+    idInp.oninput=()=>{NF.id=idInp.value.trim().toUpperCase();renderNoteRows();};
+    const pStatusSel=mkSel("All statuses",[...new Set(flat.map(n=>n._pStatus))].sort(),"pStatus");
+    const authorSel=mkSel("All authors",[...new Set(flat.map(n=>n.name).filter(Boolean))].sort(),"author");
+    const noteStatusSel=mkSel("All",["Open","Closed"],"noteStatus");
+    const headerRow=el("tr",null,
+      el("th",{style:thS},""),
+      el("th",{style:thS},el("b",null,"Panel ID"),idInp),
+      el("th",{style:thS},el("b",null,"Panel Status"),pStatusSel),
+      el("th",{style:thS},el("b",null,"Note")),
+      el("th",{style:thS},el("b",null,"Author"),authorSel),
+      el("th",{style:thS},el("b",null,"Date / Time")),
+      el("th",{style:thS},el("b",null,"Note Status"),noteStatusSel));
+    if(notesAdminKey)headerRow.append(el("th",{style:thS},""));
+    tbl.append(headerRow);
+    const tbody=el("tbody");tbl.append(tbody);
+    function renderNoteRows(){
+      tbody.replaceChildren();selectAllChk.checked=false;updateBulkBar();
+      for(const n of flat){
+        const isClosed=!!n.closed;
+        const nStatus=isClosed?"Closed":"Open";
+        if(NF.id&&!n.id.toUpperCase().includes(NF.id))continue;
+        if(NF.pStatus&&n._pStatus!==NF.pStatus)continue;
+        if(NF.author&&n.name!==NF.author)continue;
+        if(NF.noteStatus&&nStatus!==NF.noteStatus)continue;
+        const rowStyle="border-bottom:1px solid var(--line)"+(isClosed?";opacity:0.55":"");
+        const chk=el("input",{type:"checkbox",class:"note-chk"});
+        chk.dataset.pid=n.id;chk.dataset.idx=n.idx;
+        if(isClosed)chk.disabled=true;
+        chk.onchange=updateBulkBar;
+        const pr=rowMap.get(n.id)||rowMap.get((n.id||"").toUpperCase());
+        const pColor=pr?(COLOR[n._pStatus]||"#888"):"#ccc";
+        const panelStatusCell=el("td",{style:"padding:6px 10px;white-space:nowrap"},
+          el("span",{class:"pill"},el("i",{style:"background:"+pColor}),n._pStatus));
+        const textCell=el("td",{style:"padding:6px 10px;white-space:pre-wrap;word-break:break-word;max-width:380px"+(isClosed?";text-decoration:line-through;color:var(--muted)":"")},n.text);
+        if(n.editedAt)textCell.append(el("span",{style:"font-size:11px;color:var(--muted);margin-left:6px"},"(edited)"));
+        if(n.replies&&n.replies.length){
+          const rWrap=el("div",{style:"margin-top:6px;padding-left:8px;border-left:2px solid var(--line)"});
+          for(const rp of n.replies){
+            const rDiv=el("div",{style:"font-size:12px;margin-bottom:4px"});
+            rDiv.append(el("span",{style:"font-weight:600;margin-right:6px"},rp.name),el("span",{style:"color:var(--muted)"},fmtT(rp.at)));
+            rDiv.append(el("p",{style:"margin:2px 0 0;white-space:pre-wrap;word-break:break-word"},rp.text));
+            rWrap.append(rDiv);
+          }
+          textCell.append(rWrap);
         }
-        textCell.append(rWrap);
+        let statusCell;
+        if(isClosed){
+          const badge=el("span",{style:"display:inline-block;background:#2e9e5b;color:#fff;font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap"},"✓ Closed");
+          if(n.closedAt)badge.title="Closed "+fmtT(n.closedAt);
+          statusCell=el("td",{style:"padding:6px 10px;white-space:nowrap"},badge);
+        }else{
+          const closeBtn=el("button",{type:"button",class:"btn",style:"font-size:11px;padding:2px 8px;background:transparent;color:var(--muted);border:1px solid var(--muted)"},"Mark Closed");
+          closeBtn.onclick=async()=>{
+            if(!confirm("Mark this note as closed?"))return;
+            const r=await fetch("api/notes/"+encodeURIComponent(n.id)+"/close/"+n.idx,{method:"POST"});
+            if(r.ok)loadAllNotes();else alert("Failed: "+(await r.json()).error);
+          };
+          statusCell=el("td",{style:"padding:4px 10px;white-space:nowrap"},closeBtn);
+        }
+        const tr=el("tr",{style:rowStyle},
+          el("td",{style:"padding:4px 10px;width:32px"},chk),
+          el("td",{style:"padding:6px 10px;white-space:nowrap;font-weight:600;cursor:pointer"},n.id),
+          panelStatusCell,textCell,
+          el("td",{style:"padding:6px 10px;white-space:nowrap"},n.name),
+          el("td",{style:"padding:6px 10px;white-space:nowrap;color:var(--muted)"},fmtT(n.at)),
+          statusCell);
+        tr.children[1].onclick=()=>{const r=rowsAll.find(x=>x.id===n.id);if(r){showView("model");select(r,true);}};
+        if(notesAdminKey){
+          const editBtn=el("button",{type:"button",class:"btn",style:"font-size:11px;padding:2px 8px;margin-right:4px"},"Edit");
+          const delBtn=el("button",{type:"button",class:"btn",style:"font-size:11px;padding:2px 8px;background:#c0392b;color:#fff;border-color:#c0392b"},"Delete");
+          editBtn.onclick=async()=>{
+            const newText=prompt("Edit note:",n.text);if(newText==null||!newText.trim())return;
+            const r=await fetch("api/notes/admin/edit",{method:"POST",headers:{"Content-Type":"application/json","x-upload-key":notesAdminKey},body:JSON.stringify({panelId:n.id,idx:n.idx,text:newText.trim()})});
+            if(r.ok)loadAllNotes();else alert("Failed: "+(await r.json()).error);
+          };
+          delBtn.onclick=async()=>{
+            if(!confirm("Delete this note by "+n.name+"?"))return;
+            const r=await fetch("api/notes/admin/delete",{method:"POST",headers:{"Content-Type":"application/json","x-upload-key":notesAdminKey},body:JSON.stringify({panelId:n.id,idx:n.idx})});
+            if(r.ok)loadAllNotes();else alert("Failed: "+(await r.json()).error);
+          };
+          tr.append(el("td",{style:"padding:4px 10px;white-space:nowrap"},editBtn,delBtn));
+        }
+        tbody.append(tr);
       }
-      // Panel status from tracker
-      const panelRow=rowMap.get(n.id)||rowMap.get((n.id||"").toUpperCase());
-      const pStatus=panelRow?panelRow.status:"Not in tracker";
-      const pColor=panelRow?(COLOR[pStatus]||"#888"):"#ccc";
-      const panelStatusCell=el("td",{style:"padding:6px 10px;white-space:nowrap"},
-        el("span",{class:"pill"},el("i",{style:"background:"+pColor}),pStatus));
-      // Note status cell with Close button or Closed badge
-      let statusCell;
-      if(isClosed){
-        const badge=el("span",{style:"display:inline-block;background:#2e9e5b;color:#fff;font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap"},"✓ Closed");
-        if(n.closedAt){badge.title="Closed "+fmtT(n.closedAt);}
-        statusCell=el("td",{style:"padding:6px 10px;white-space:nowrap"},badge);
-      }else{
-        const closeBtn=el("button",{type:"button",class:"btn",style:"font-size:11px;padding:2px 8px;background:transparent;color:var(--muted);border:1px solid var(--muted)"},"Mark Closed");
-        closeBtn.onclick=async()=>{
-          if(!confirm("Mark this note as closed (responded with clear action)?"))return;
-          const r=await fetch("api/notes/"+encodeURIComponent(n.id)+"/close/"+n.idx,{method:"POST"});
-          if(r.ok)loadAllNotes();else alert("Failed: "+(await r.json()).error);
-        };
-        statusCell=el("td",{style:"padding:4px 10px;white-space:nowrap"},closeBtn);
-      }
-      const tr=el("tr",{style:rowStyle},
-        el("td",{style:"padding:6px 10px;white-space:nowrap;font-weight:600;cursor:pointer"},n.id),
-        panelStatusCell,
-        textCell,
-        el("td",{style:"padding:6px 10px;white-space:nowrap"},n.name),
-        el("td",{style:"padding:6px 10px;white-space:nowrap;color:var(--muted)"},fmtT(n.at)),
-        statusCell);
-      tr.firstChild.onclick=()=>{const r=rowsAll.find(x=>x.id===n.id);if(r){showView("model");select(r,true);}};
-      if(notesAdminKey){
-        const editBtn=el("button",{type:"button",class:"btn",style:"font-size:11px;padding:2px 8px;margin-right:4px"},"Edit");
-        const delBtn=el("button",{type:"button",class:"btn",style:"font-size:11px;padding:2px 8px;background:#c0392b;color:#fff;border-color:#c0392b"},"Delete");
-        editBtn.onclick=async()=>{
-          const newText=prompt("Edit note:",n.text);if(newText==null||!newText.trim())return;
-          const r=await fetch("api/notes/admin/edit",{method:"POST",headers:{"Content-Type":"application/json","x-upload-key":notesAdminKey},body:JSON.stringify({panelId:n.id,idx:n.idx,text:newText.trim()})});
-          if(r.ok)loadAllNotes();else alert("Failed: "+(await r.json()).error);
-        };
-        delBtn.onclick=async()=>{
-          if(!confirm("Delete this note by "+n.name+"?"))return;
-          const r=await fetch("api/notes/admin/delete",{method:"POST",headers:{"Content-Type":"application/json","x-upload-key":notesAdminKey},body:JSON.stringify({panelId:n.id,idx:n.idx})});
-          if(r.ok)loadAllNotes();else alert("Failed: "+(await r.json()).error);
-        };
-        tr.append(el("td",{style:"padding:4px 10px;white-space:nowrap"},editBtn,delBtn));
-      }
-      tbl.append(tr);
     }
-    wrap.append(tbl);
-  }catch{wrap.innerHTML='<p style="color:var(--muted);font-size:13px">Could not load notes.</p>';}
+    wrap.append(bulkBar,tbl);
+    renderNoteRows();
+  }catch(e){wrap.innerHTML='<p style="color:var(--muted);font-size:13px">Could not load notes.</p>';}
 }
 $("notesAdminBtn").onclick=async()=>{
   const key=$("notesAdminKey").value.trim();
