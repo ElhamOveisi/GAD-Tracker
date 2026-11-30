@@ -488,7 +488,7 @@ async function loadAllNotes(){
     const flat=[];for(const [id,notes] of entries)for(let i=0;i<notes.length;i++)flat.push({id,idx:i,...notes[i]});
     flat.sort((a,b)=>b.at.localeCompare(a.at));
     wrap.replaceChildren();
-    const cols=["Panel ID","Note","Author","Date / Time","Status"];
+    const cols=["Panel ID","Note","Author","Date / Time","Panel Status","Note Status"];
     if(notesAdminKey)cols.push("");
     const tbl=el("table",{style:"width:100%;border-collapse:collapse;font-size:13px"});
     tbl.append(el("tr",null,...cols.map(h=>el("th",{style:"text-align:left;padding:6px 10px;border-bottom:2px solid var(--line);white-space:nowrap"},h))));
@@ -524,11 +524,17 @@ async function loadAllNotes(){
         };
         statusCell=el("td",{style:"padding:4px 10px;white-space:nowrap"},closeBtn);
       }
+      const panelRow=rowsAll.find(x=>x.id===n.id);
+      const pStatus=panelRow?panelRow.status:"—";
+      const pColor=COLOR[pStatus]||"#888";
+      const panelStatusCell=el("td",{style:"padding:6px 10px;white-space:nowrap"},
+        el("span",{class:"pill"},el("i",{style:"background:"+pColor}),pStatus));
       const tr=el("tr",{style:rowStyle},
         el("td",{style:"padding:6px 10px;white-space:nowrap;font-weight:600;cursor:pointer"},n.id),
         textCell,
         el("td",{style:"padding:6px 10px;white-space:nowrap"},n.name),
         el("td",{style:"padding:6px 10px;white-space:nowrap;color:var(--muted)"},fmtT(n.at)),
+        panelStatusCell,
         statusCell);
       tr.firstChild.onclick=()=>{const r=rowsAll.find(x=>x.id===n.id);if(r){showView("model");select(r,true);}};
       if(notesAdminKey){
