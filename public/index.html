@@ -493,8 +493,10 @@ async function loadAllNotes(){
     const tbl=el("table",{style:"width:100%;border-collapse:collapse;font-size:13px"});
     tbl.append(el("tr",null,...cols.map(h=>el("th",{style:"text-align:left;padding:6px 10px;border-bottom:2px solid var(--line);white-space:nowrap"},h))));
     const fmtT=t=>new Date(t).toLocaleString("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
-    // Build lookup map — try exact match and also upper-cased
-    const rowMap=new Map();for(const r of rowsAll){rowMap.set(r.id,r);rowMap.set(r.id.toUpperCase(),r);}
+    // Build lookup map from live tracker data
+    const trackerData=rowsAll.length?rowsAll:await fetch("api/tracker").then(r=>r.json()).then(d=>{
+      const rows=[];for(const r of(Array.isArray(d)?d:[])){if(r[4])rows.push({id:r[4],status:r[6]||""});}return rows;}).catch(()=>[]);
+    const rowMap=new Map();for(const r of trackerData){rowMap.set(r.id,r);rowMap.set(r.id.toUpperCase(),r);}
     for(const n of flat){
       const isClosed=!!n.closed;
       const rowStyle="border-bottom:1px solid var(--line)"+(isClosed?";opacity:0.55":"");
