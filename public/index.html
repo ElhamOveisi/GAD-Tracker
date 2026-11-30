@@ -488,11 +488,13 @@ async function loadAllNotes(){
     const flat=[];for(const [id,notes] of entries)for(let i=0;i<notes.length;i++)flat.push({id,idx:i,...notes[i]});
     flat.sort((a,b)=>b.at.localeCompare(a.at));
     wrap.replaceChildren();
-    const cols=["Panel ID","Note","Author","Date / Time","Panel Status","Note Status"];
+    const cols=["Panel ID","Panel Status","Note","Author","Date / Time","Note Status"];
     if(notesAdminKey)cols.push("");
     const tbl=el("table",{style:"width:100%;border-collapse:collapse;font-size:13px"});
     tbl.append(el("tr",null,...cols.map(h=>el("th",{style:"text-align:left;padding:6px 10px;border-bottom:2px solid var(--line);white-space:nowrap"},h))));
     const fmtT=t=>new Date(t).toLocaleString("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
+    // Build lookup map — try exact match and also upper-cased
+    const rowMap=new Map();for(const r of rowsAll){rowMap.set(r.id,r);rowMap.set(r.id.toUpperCase(),r);}
     for(const n of flat){
       const isClosed=!!n.closed;
       const rowStyle="border-bottom:1px solid var(--line)"+(isClosed?";opacity:0.55":"");
@@ -509,7 +511,13 @@ async function loadAllNotes(){
         }
         textCell.append(rWrap);
       }
-      // Status cell with Close button or Closed badge
+      // Panel status from tracker
+      const panelRow=rowMap.get(n.id)||rowMap.get((n.id||"").toUpperCase());
+      const pStatus=panelRow?panelRow.status:"Not in tracker";
+      const pColor=panelRow?(COLOR[pStatus]||"#888"):"#ccc";
+      const panelStatusCell=el("td",{style:"padding:6px 10px;white-space:nowrap"},
+        el("span",{class:"pill"},el("i",{style:"background:"+pColor}),pStatus));
+      // Note status cell with Close button or Closed badge
       let statusCell;
       if(isClosed){
         const badge=el("span",{style:"display:inline-block;background:#2e9e5b;color:#fff;font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap"},"✓ Closed");
@@ -524,17 +532,12 @@ async function loadAllNotes(){
         };
         statusCell=el("td",{style:"padding:4px 10px;white-space:nowrap"},closeBtn);
       }
-      const panelRow=rowsAll.find(x=>x.id===n.id);
-      const pStatus=panelRow?panelRow.status:"—";
-      const pColor=COLOR[pStatus]||"#888";
-      const panelStatusCell=el("td",{style:"padding:6px 10px;white-space:nowrap"},
-        el("span",{class:"pill"},el("i",{style:"background:"+pColor}),pStatus));
       const tr=el("tr",{style:rowStyle},
         el("td",{style:"padding:6px 10px;white-space:nowrap;font-weight:600;cursor:pointer"},n.id),
+        panelStatusCell,
         textCell,
         el("td",{style:"padding:6px 10px;white-space:nowrap"},n.name),
         el("td",{style:"padding:6px 10px;white-space:nowrap;color:var(--muted)"},fmtT(n.at)),
-        panelStatusCell,
         statusCell);
       tr.firstChild.onclick=()=>{const r=rowsAll.find(x=>x.id===n.id);if(r){showView("model");select(r,true);}};
       if(notesAdminKey){
