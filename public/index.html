@@ -958,7 +958,9 @@ async function loadHistory(){const card=$("historyCard");$("restoreBox").hidden=
         const dlb=el("button",{class:"btn",type:"button"},"Download");dlb.onclick=async()=>{dlb.disabled=true;
           const key=prompt("Upload password:");if(!key){dlb.disabled=false;return;}
           try{const res=await fetch("api/history/"+encodeURIComponent(v.id)+"/download",{method:"POST",headers:{"x-upload-key":key}});
-            if(!res.ok)throw new Error("error "+res.status);const blob=await res.blob();const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=v.source||"tracker.xlsx";a.click();}
+            if(!res.ok)throw new Error("error "+res.status);const blob=await res.blob();
+            const disp=res.headers.get("content-disposition")||"";const fnMatch=disp.match(/filename="([^"]+)"/);
+            const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fnMatch?fnMatch[1]:(v.source||"tracker").replace(/\.(xlsx|xls)$/i,"")+".csv";a.click();}
           catch(err){toast("Not downloaded: "+err.message);}dlb.disabled=false;};
         tb.append(el("tr",null,el("td",null,when(v.savedAt)),el("td",null,v.source||""),el("td",null,fmt(v.rows||0)),td,el("td",null,dlb)));
       }
