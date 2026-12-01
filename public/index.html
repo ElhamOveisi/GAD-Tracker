@@ -228,7 +228,7 @@ tbody tr.sel{background:color-mix(in srgb,var(--focus) 18%,transparent)}
       <div id="fStatusDrop" class="multi-sel-drop" hidden></div>
     </label>
     <label for="fBond">Bonding location<select id="fBond"></select></label>
-    <label for="fAcrylic">Alternative<select id="fAcrylic"><option value="">All panels</option><option value="acrylic">🔵 Acrylic only</option></select></label>
+    <label for="fAcrylic">Plexi<select id="fAcrylic"><option value="">All panels</option><option value="acrylic">🟡 Plexi only</option></select></label>
     <label for="fSearch">Activity ID<input id="fSearch" type="search" placeholder="e.g. IG5-AT-ST" autocomplete="off"></label>
     <button class="btn" id="reset" type="button">Reset</button>
     <div class="uploads">
@@ -661,7 +661,7 @@ function drawLegend(counts){const L=$("legend");L.replaceChildren();for(const s 
   const d=el("div",{style:"opacity:"+(dim?".35":"1")+";border-radius:4px;padding:1px 4px"},el("i",{class:"sw",style:"background:"+COLOR[s]}),s);
   L.append(d);}
   const acrylicCount=Object.keys(acrylicFlags).length;
-  if(acrylicCount){const d=el("div",{style:"border-radius:4px;padding:1px 4px;border:1px solid #f0c97a;background:#fff8e6"},el("i",{class:"sw",style:"background:#ffb733;border-radius:50%"}),el("span",{style:"color:#7a5500;font-weight:600"},"🟡 Acrylic alt."),el("span",{style:"color:#7a5500;font-weight:600;margin-left:4px"},fmt(acrylicCount)));L.append(d);}}
+  if(acrylicCount){const d=el("div",{style:"border-radius:4px;padding:1px 4px;border:1px solid #f0c97a;background:#fff8e6"},el("i",{class:"sw",style:"background:#ffb733;border-radius:50%"}),el("span",{style:"color:#7a5500;font-weight:600"},"🟡 Plexi alt."),el("span",{style:"color:#7a5500;font-weight:600;margin-left:4px"},fmt(acrylicCount)));L.append(d);}}
 function drawDonut(counts,total){
   const svg=$("donut");svg.replaceChildren();const NS="http://www.w3.org/2000/svg";const R=54,r=36,cx=66,cy=66;let a0=-Math.PI/2;
   const mk=(t,at)=>{const e=document.createElementNS(NS,t);for(const k in at)e.setAttribute(k,at[k]);return e;};
@@ -677,7 +677,7 @@ function drawDonut(counts,total){
   const L=$("dlegend");L.replaceChildren();
   for(const s of ORDER){const v=counts[s]||0;if(!v)continue;L.append(el("div",null,el("i",{class:"sw",style:"background:"+COLOR[s]}),el("span",null,s),el("span",null,fmt(v)),el("em",null,p1(pct(v,total)))));}
   const acrylicCount=Object.keys(acrylicFlags).length;
-  if(acrylicCount){L.append(el("div",{style:"margin-top:4px;border-top:1px solid var(--line);padding-top:4px"},el("i",{class:"sw",style:"background:#ffb733;border-radius:50%"}),el("span",{style:"color:#7a5500;font-weight:600"},"Acrylic alt."),el("span",{style:"color:#7a5500;font-weight:600"},fmt(acrylicCount)),el("em",null,"")));}
+  if(acrylicCount){L.append(el("div",{style:"margin-top:4px;border-top:1px solid var(--line);padding-top:4px"},el("i",{class:"sw",style:"background:#ffb733;border-radius:50%"}),el("span",{style:"color:#7a5500;font-weight:600"},"Plexi alt."),el("span",{style:"color:#7a5500;font-weight:600"},fmt(acrylicCount)),el("em",null,"")));}
 }
 const TABLE_MAX=1500;
 function drawTable(rows,extra){
@@ -689,7 +689,7 @@ function drawTable(rows,extra){
   const frag=document.createDocumentFragment();
   for(const it of list.slice(0,TABLE_MAX)){
     const statusCell=el("td",null,el("span",{class:"pill"},el("i",{style:"background:"+COLOR[it.status]}),it.status));
-    if(acrylicFlags[it.id])statusCell.append(" ",el("span",{class:"acrylic-badge"},"🔵 Acrylic"));
+    if(acrylicFlags[it.id])statusCell.append(" ",el("span",{class:"acrylic-badge"},"🟡 Plexi"));
     const tr=el("tr",{class:"click"},el("td",{class:"id"},it.id),statusCell,el("td",null,it.sub),el("td",null,it.sqm==null?"—":it.sqm.toFixed(2)));
     if(selected&&(selected===it.row||selected===it.panel))tr.classList.add("sel");
     tr.onclick=()=>{select(it.row||it.panel,true);};
@@ -719,19 +719,19 @@ function select(obj,zoom){
   // Acrylic alternative flag
   const acrylicWrap=el("div",{style:"margin:10px 0 4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"});
   const acrylicIsOn=()=>!!acrylicFlags[panelId];
-  const acrylicBadge=acrylicIsOn()?el("span",{class:"acrylic-badge"},"🔵 Acrylic alternative"):null;
-  const acrylicToggleBtn=el("button",{type:"button",class:"acrylic-btn"+(acrylicIsOn()?" on":"")},acrylicIsOn()?"✓ Marked as Acrylic alternative":"Mark as Acrylic alternative");
+  const acrylicBadge=acrylicIsOn()?el("span",{class:"acrylic-badge"},"🟡 Plexi alternative"):null;
+  const acrylicToggleBtn=el("button",{type:"button",class:"acrylic-btn"+(acrylicIsOn()?" on":"")},acrylicIsOn()?"✓ Marked as Plexi alternative":"Mark as Plexi alternative");
   acrylicToggleBtn.onclick=async()=>{
     acrylicToggleBtn.disabled=true;
     const now=await toggleAcrylic(panelId);
-    acrylicToggleBtn.textContent=now?"✓ Marked as Acrylic alternative":"Mark as Acrylic alternative";
+    acrylicToggleBtn.textContent=now?"✓ Marked as Plexi alternative":"Mark as Plexi alternative";
     acrylicToggleBtn.className="acrylic-btn"+(now?" on":"");
     acrylicToggleBtn.disabled=false;
     applyAll();
   };
   acrylicWrap.append(acrylicToggleBtn);
-  if(acrylicIsOn())acrylicWrap.append(el("span",{class:"acrylic-badge"},"🔵 Acrylic alternative"));
-  dl.append(el("dt",null,"Alternative"),el("dd",null,acrylicWrap));
+  if(acrylicIsOn())acrylicWrap.append(el("span",{class:"acrylic-badge"},"🟡 Plexi alternative"));
+  dl.append(el("dt",null,"Plexi"),el("dd",null,acrylicWrap));
   // Notes section
   const notesWrap=el("div",{class:"notes-wrap"});
   const notesTitle=el("h4",{class:"notes-heading"},"Notes");
