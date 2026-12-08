@@ -439,6 +439,24 @@ async function api(req, res, p) {
     fs.writeFileSync(ACRYLIC, "{}");
     return send(res, 200, { ok: true });
   }
+  if (p === "/api/acrylic/export" && req.method === "GET") {
+    const flags = fs.existsSync(ACRYLIC) ? readJSON(ACRYLIC) : {};
+    const flagIds = new Set(Object.keys(flags).map(x => x.trim().toUpperCase()));
+    const doc = readJSON(CURRENT);
+    const rawRows = Array.isArray(doc) ? doc : (doc && Array.isArray(doc.rows) ? doc.rows : []);
+    const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [["Panel ID","Group","Sub Group","Description","Type","Area (m²)","Status"].map(esc).join(",")];
+    for (const r of rawRows) {
+      const id = String(r[4] || "").trim();
+      if (!id || !flagIds.has(id.toUpperCase())) continue;
+      lines.push([id, r[0]||"", r[1]||"", r[2]||"", r[3]||"", r[5]||"", r[6]||""].map(esc).join(","));
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="plexi-panels.csv"`,
+    });
+    return res.end("﻿" + lines.join("\r\n") + "\r\n");
+  }
   const acrylicToggle = p.match(/^\/api\/acrylic\/(.+)$/);
   if (acrylicToggle && req.method === "POST") {
     const id = decodeURIComponent(acrylicToggle[1]);

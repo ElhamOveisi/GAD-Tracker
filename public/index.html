@@ -229,6 +229,7 @@ tbody tr.sel{background:color-mix(in srgb,var(--focus) 18%,transparent)}
     </label>
     <label for="fBond">Bonding location<select id="fBond"></select></label>
     <label for="fAcrylic">Plexi<select id="fAcrylic"><option value="">All panels</option><option value="acrylic">🟡 Plexi only</option></select></label>
+    <button class="btn" id="dlPlexiBtn" type="button" title="Download all 131 Plexi panels as Excel/CSV">🟡 Download Plexi Excel</button>
     <label for="fSearch">Activity ID<input id="fSearch" type="search" placeholder="e.g. IG5-AT-ST" autocomplete="off"></label>
     <button class="btn" id="reset" type="button">Reset</button>
     <div class="uploads">
@@ -1277,6 +1278,7 @@ function createViewer(g){
   }catch(err){$("loading").textContent="The 3D view couldn't start in this browser ("+err.message+"). The Summary and Data Checks tabs still work.";}
 })();
 $("dlNotesBtn").onclick=()=>{const a=document.createElement("a");a.href="api/notes/export";a.download="panel-notes.csv";a.click();};
+$("dlPlexiBtn").onclick=()=>{const a=document.createElement("a");a.href="api/acrylic/export";a.download="plexi-panels.csv";a.click();};
 </script>
 
 </body>
