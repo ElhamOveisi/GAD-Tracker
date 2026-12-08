@@ -529,7 +529,28 @@ async function loadAllNotes(){
       await Promise.all(checked.map(cb=>fetch("api/notes/"+encodeURIComponent(cb.dataset.pid)+"/close/"+cb.dataset.idx,{method:"POST"})));
       await loadAllNotes();
     };
-    bulkBar.append(selectAllChk,el("span",{style:"font-size:12px;color:var(--muted)"},"Select all"),selCount,bulkCloseBtn);
+    // Download filtered notes as CSV
+    const dlFilteredBtn=el("button",{class:"btn",type:"button",style:"font-size:12px;padding:4px 12px;margin-left:auto"},"⬇ Download filtered CSV");
+    dlFilteredBtn.onclick=()=>{
+      // Collect visible rows (same filter logic as renderNoteRows)
+      const visible=flat.filter(n=>{
+        const nStatus=n.closed?"Closed":"Open";
+        if(NF.id&&!n.id.toUpperCase().includes(NF.id))return false;
+        if(NF.pStatus&&n._pStatus!==NF.pStatus)return false;
+        if(NF.author&&n.name!==NF.author)return false;
+        if(NF.noteStatus&&nStatus!==NF.noteStatus)return false;
+        return true;
+      });
+      const esc=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+      const rows=[["Panel ID","Panel Status","Note","Author","Date/Time","Note Status"]];
+      for(const n of visible){
+        rows.push([n.id,n._pStatus,n.text,n.name,n.at?new Date(n.at).toLocaleString():"",n.closed?"Closed":"Open"]);
+      }
+      const csv=rows.map(r=>r.map(esc).join(",")).join("\r\n");
+      const blob=new Blob([csv],{type:"text/csv"});
+      const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="panel-notes-filtered.csv";a.click();
+    };
+    bulkBar.append(selectAllChk,el("span",{style:"font-size:12px;color:var(--muted)"},"Select all"),selCount,bulkCloseBtn,dlFilteredBtn);
     // Table with filter headers
     const tbl=el("table",{style:"width:100%;border-collapse:collapse;font-size:13px"});
     const thS="text-align:left;padding:4px 10px;border-bottom:2px solid var(--line);white-space:nowrap;vertical-align:top";
