@@ -99,6 +99,7 @@ function saveTracker(rows, info) {
 
 function initStore() {
   fs.mkdirSync(HISTORY, { recursive: true });
+  fs.mkdirSync(NOTE_ATTACHMENTS, { recursive: true });
   // Clean up temp files left by an interrupted write
   for (const dir of [STORE, HISTORY, NOTE_ATTACHMENTS])
     for (const f of fs.readdirSync(dir)) if (f.endsWith(".tmp")) fs.rmSync(path.join(dir, f), { force: true });
