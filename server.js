@@ -34,6 +34,7 @@ const ACRYLIC = path.join(STORE, "acrylic.json");
 const SEED = path.join(STORE, "seed.json");
 const MODELS = path.join(STORE, "models");
 const UPLOADS = path.join(STORE, "uploads");
+const NOTE_ATTACHMENTS = path.join(STORE, "note-attachments");
 const MODEL_CURRENT = path.join(MODELS, "current.json");
 const JOB = path.join(MODELS, "job.json");
 const BUNDLED_MODEL = path.join(PUBLIC, "data", "model.bin");
@@ -99,7 +100,7 @@ function saveTracker(rows, info) {
 function initStore() {
   fs.mkdirSync(HISTORY, { recursive: true });
   // Clean up temp files left by an interrupted write
-  for (const dir of [STORE, HISTORY])
+  for (const dir of [STORE, HISTORY, NOTE_ATTACHMENTS])
     for (const f of fs.readdirSync(dir)) if (f.endsWith(".tmp")) fs.rmSync(path.join(dir, f), { force: true });
 
   const bundledText = fs.readFileSync(BUNDLED_TRACKER, "utf8");
@@ -493,6 +494,68 @@ async function api(req, res, p) {
     const all = fs.existsSync(NOTES) ? readJSON(NOTES) : {};
     return send(res, 200, all[noteGet[1]] || []);
   }
+  // Upload attachment for a note panel (multipart/form-data, no auth — same as note writing)
+  const attachUpload = p.match(/^\/api\/notes\/(.+)\/attachment$/);
+  if (attachUpload && req.method === "POST") {
+    const ct = req.headers["content-type"] || "";
+    const boundaryMatch = ct.match(/boundary=("?)([^";]+)\1/);
+    if (!boundaryMatch) return send(res, 400, { error: "Missing multipart boundary." });
+    const boundary = boundaryMatch[2];
+    // Read raw body (up to 20 MB)
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 20 * 1024 * 1024) return send(res, 413, { error: "File too large (max 20 MB)." });
+      chunks.push(chunk);
+    }
+    const buf = Buffer.concat(chunks);
+    // Parse multipart — find the file part
+    const sep = Buffer.from("\r\n--" + boundary);
+    const parts = [];
+    let pos = buf.indexOf("--" + boundary);
+    while (pos !== -1) {
+      const headerEnd = buf.indexOf("\r\n\r\n", pos);
+      if (headerEnd === -1) break;
+      const headerStr = buf.slice(pos, headerEnd).toString("latin1");
+      const nextBound = buf.indexOf(sep, headerEnd + 4);
+      const dataEnd = nextBound === -1 ? buf.length - 2 : nextBound;
+      const data = buf.slice(headerEnd + 4, dataEnd);
+      parts.push({ headers: headerStr, data });
+      pos = nextBound === -1 ? -1 : nextBound + sep.length;
+    }
+    let fileData = null, origName = "file", mimeType = "application/octet-stream";
+    for (const part of parts) {
+      const cdMatch = part.headers.match(/Content-Disposition:[^\r\n]*filename="([^"]+)"/i);
+      const ctMatch = part.headers.match(/Content-Type:\s*([^\r\n]+)/i);
+      if (cdMatch) {
+        origName = cdMatch[1];
+        if (ctMatch) mimeType = ctMatch[1].trim();
+        fileData = part.data;
+      }
+    }
+    if (!fileData) return send(res, 400, { error: "No file found in upload." });
+    // Allow images and PDFs only
+    const allowedTypes = ["image/jpeg","image/png","image/gif","image/webp","application/pdf"];
+    const extMap = { "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp", "application/pdf": ".pdf" };
+    if (!allowedTypes.includes(mimeType)) return send(res, 400, { error: "Only images (JPEG, PNG, GIF, WebP) and PDF are allowed." });
+    const ext = extMap[mimeType] || path.extname(origName).toLowerCase();
+    const fileName = crypto.randomUUID() + ext;
+    fs.writeFileSync(path.join(NOTE_ATTACHMENTS, fileName), fileData);
+    return send(res, 200, { url: "/api/note-attachments/" + fileName, name: origName, type: mimeType });
+  }
+  // Serve note attachments
+  const attachServe = p.match(/^\/api\/note-attachments\/([a-zA-Z0-9_.-]+)$/);
+  if (attachServe && req.method === "GET") {
+    const fileName = attachServe[1];
+    const filePath = path.join(NOTE_ATTACHMENTS, fileName);
+    if (!filePath.startsWith(NOTE_ATTACHMENTS + path.sep) || !fs.existsSync(filePath)) return send(res, 404, { error: "Not found." });
+    const ext = path.extname(fileName).toLowerCase();
+    const mime = { ".jpg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp", ".pdf": "application/pdf" }[ext] || "application/octet-stream";
+    const st = fs.statSync(filePath);
+    res.writeHead(200, { "Content-Type": mime, "Content-Length": st.size, "Cache-Control": "public, max-age=86400" });
+    return fs.createReadStream(filePath).pipe(res);
+  }
   const notePost = p.match(/^\/api\/notes\/(.+)$/);
   if (notePost && req.method === "POST") {
     const body = await readBody(req);
@@ -500,13 +563,14 @@ async function api(req, res, p) {
     const name = String(data.name || "").trim();
     const password = String(data.password || "").trim();
     const text = String(data.text || "").trim().slice(0, 2000);
-    if (!text) return send(res, 400, { error: "Note text is required." });
+    if (!text && !(data.attachments && data.attachments.length)) return send(res, 400, { error: "Note text or attachment is required." });
     const user = NOTES_USERS.find(u => u.name === name && (u.password === "" || u.password === password));
     if (!user) return send(res, 401, { error: "Wrong name or password." });
     const all = fs.existsSync(NOTES) ? readJSON(NOTES) : {};
     const id = notePost[1];
     if (!all[id]) all[id] = [];
-    all[id].push({ name, text, at: new Date().toISOString() });
+    const attachments = Array.isArray(data.attachments) ? data.attachments.slice(0, 5).map(a => ({ url: String(a.url || ""), name: String(a.name || ""), type: String(a.type || "") })) : [];
+    all[id].push({ name, text: text || "", at: new Date().toISOString(), ...(attachments.length ? { attachments } : {}) });
     fs.writeFileSync(NOTES, JSON.stringify(all));
     return send(res, 200, { ok: true });
   }

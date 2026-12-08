@@ -133,6 +133,17 @@ tbody tr.sel{background:color-mix(in srgb,var(--focus) 18%,transparent)}
 .note-textarea{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:5px;font-size:13px;resize:vertical;background:var(--panel);color:var(--ink);font-family:inherit}
 .note-save{align-self:flex-end}
 .note-err{font-size:12px;color:#c0392b;margin:0}
+.note-attach-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.note-attach-label{font-size:12px;color:var(--muted);border:1px dashed var(--line);border-radius:5px;padding:4px 10px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;background:var(--soft)}
+.note-attach-label:hover{border-color:var(--muted)}
+.note-attach-preview{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.note-attach-thumb{position:relative;width:60px;height:60px;border-radius:5px;overflow:hidden;border:1px solid var(--line);flex-shrink:0;cursor:pointer}
+.note-attach-thumb img{width:100%;height:100%;object-fit:cover}
+.note-attach-thumb .rm{position:absolute;top:1px;right:1px;background:rgba(0,0,0,.55);color:#fff;border:none;border-radius:3px;font-size:10px;padding:1px 4px;cursor:pointer;line-height:1.2}
+.note-attach-pdf{width:60px;height:60px;border-radius:5px;border:1px solid var(--line);background:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:9px;color:var(--muted);text-align:center;cursor:pointer;padding:4px}
+.note-attachments-view{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.note-att-img{width:70px;height:70px;border-radius:5px;object-fit:cover;border:1px solid var(--line);cursor:pointer;display:block}
+.note-att-pdf{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--focus);text-decoration:none;border:1px solid var(--line);border-radius:5px;padding:3px 8px;background:var(--soft)}
 .multi-sel-btn{appearance:none;background:var(--panel,#fff);border:1px solid var(--line,#ccc);border-radius:4px;padding:4px 8px;font-size:13px;cursor:pointer;min-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
 .multi-sel-btn:focus{outline:2px solid var(--accent,#1976d2);outline-offset:1px}
 .multi-sel-drop{position:absolute;top:calc(100% + 2px);left:0;z-index:200;background:var(--panel,#fff);border:1px solid var(--line,#ccc);border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.12);min-width:200px;padding:6px 0;max-height:320px;overflow-y:auto}
@@ -770,6 +781,37 @@ function select(obj,zoom){
   const textIn=el("textarea",{placeholder:"Add a note…",class:"note-textarea",maxlength:"2000",rows:"3"});
   const saveBtn=el("button",{type:"button",class:"btn note-save"},"Save note");
   const errMsg=el("p",{class:"note-err",style:"display:none"});
+  // Attachment picker
+  let pendingAttachments=[];
+  const attachInput=el("input",{type:"file",accept:"image/*,.pdf",multiple:true,style:"display:none"});
+  const attachLabel=el("label",{class:"note-attach-label",title:"Attach photos or PDF"},el("span",null,"📎 Attach photo / PDF"),attachInput);
+  const attachPreview=el("div",{class:"note-attach-preview"});
+  const renderAttachPreviews=()=>{
+    attachPreview.replaceChildren();
+    for(let i=0;i<pendingAttachments.length;i++){
+      const a=pendingAttachments[i];
+      let thumb;
+      if(a.type.startsWith("image/")){
+        const img=el("img",{src:a.localUrl,alt:a.name});
+        const rm=el("button",{class:"rm",type:"button",title:"Remove"},"✕");
+        rm.onclick=()=>{pendingAttachments.splice(i,1);renderAttachPreviews();};
+        thumb=el("div",{class:"note-attach-thumb",title:a.name},img,rm);
+      }else{
+        const rm=el("button",{class:"rm",type:"button",title:"Remove"},"✕");
+        rm.onclick=()=>{pendingAttachments.splice(i,1);renderAttachPreviews();};
+        thumb=el("div",{class:"note-attach-thumb",title:a.name},el("div",{class:"note-attach-pdf"},"📄",el("span",null,a.name.slice(-10))),rm);
+      }
+      attachPreview.append(thumb);
+    }
+  };
+  attachInput.onchange=async()=>{
+    for(const file of attachInput.files){
+      if(pendingAttachments.length>=5)break;
+      pendingAttachments.push({file,name:file.name,type:file.type,localUrl:URL.createObjectURL(file)});
+    }
+    attachInput.value="";
+    renderAttachPreviews();
+  };
   const fmtTime=t=>new Date(t).toLocaleString("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
   const reloadNotes=async()=>{
     const updated=await fetch("api/notes/"+encodeURIComponent(panelId)).then(r=>r.json());
@@ -779,6 +821,20 @@ function select(obj,zoom){
       const d=el("div",{class:"note-item"});
       d.append(el("span",{class:"note-author"},n.name),el("span",{class:"note-time"},fmtTime(n.at)));
       d.append(el("p",{class:"note-text"},n.text));
+      // attachments
+      if(n.attachments&&n.attachments.length){
+        const attWrap=el("div",{class:"note-attachments-view"});
+        for(const a of n.attachments){
+          if(a.type&&a.type.startsWith("image/")){
+            const img=el("img",{src:a.url,alt:a.name,class:"note-att-img",loading:"lazy"});
+            img.onclick=()=>window.open(a.url,"_blank");
+            attWrap.append(img);
+          }else{
+            attWrap.append(el("a",{href:a.url,target:"_blank",class:"note-att-pdf",download:a.name},"📄 "+a.name));
+          }
+        }
+        d.append(attWrap);
+      }
       // replies
       if(n.replies&&n.replies.length){
         const rl=el("div",{class:"note-replies"});
@@ -823,18 +879,28 @@ function select(obj,zoom){
     const text=textIn.value.trim();
     if(!name){errMsg.textContent="Please select your name.";errMsg.style.display="";return;}
     if(!password&&!noPasswordUsers.has(name)){errMsg.textContent="Please enter your password.";errMsg.style.display="";return;}
-    if(!text){errMsg.textContent="Please enter a note.";errMsg.style.display="";return;}
+    if(!text&&!pendingAttachments.length){errMsg.textContent="Please enter a note or attach a file.";errMsg.style.display="";return;}
     saveBtn.disabled=true;saveBtn.textContent="Saving…";errMsg.style.display="none";
     try{
-      const r=await fetch("api/notes/"+encodeURIComponent(panelId),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,password,text})});
+      // Upload attachments first
+      const uploaded=[];
+      for(const a of pendingAttachments){
+        saveBtn.textContent="Uploading "+a.name+"…";
+        const fd=new FormData();fd.append("file",a.file,a.name);
+        const ur=await fetch("api/notes/"+encodeURIComponent(panelId)+"/attachment",{method:"POST",body:fd});
+        if(!ur.ok){const ue=await ur.json();errMsg.textContent=ue.error||"Upload failed.";errMsg.style.display="";saveBtn.disabled=false;saveBtn.textContent="Save note";return;}
+        uploaded.push(await ur.json());
+      }
+      saveBtn.textContent="Saving…";
+      const r=await fetch("api/notes/"+encodeURIComponent(panelId),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,password,text,attachments:uploaded})});
       const data=await r.json();
       if(!r.ok){errMsg.textContent=data.error||"Failed to save.";errMsg.style.display="";saveBtn.disabled=false;saveBtn.textContent="Save note";return;}
-      textIn.value="";passIn.value="";
+      textIn.value="";passIn.value="";pendingAttachments=[];renderAttachPreviews();
       await reloadNotes();
     }catch{errMsg.textContent="Failed to save. Try again.";errMsg.style.display="";}
     saveBtn.disabled=false;saveBtn.textContent="Save note";
   };
-  const noteForm=el("div",{class:"note-form"},nameSelect,passIn,textIn,errMsg,saveBtn);
+  const noteForm=el("div",{class:"note-form"},nameSelect,passIn,textIn,el("div",{class:"note-attach-row"},attachLabel),attachPreview,errMsg,saveBtn);
   notesWrap.append(noteForm);
   reloadNotes().catch(()=>{});
   info.replaceChildren(el("h3",null,panelId,close),dl,notesWrap);info.hidden=false;
