@@ -692,7 +692,9 @@ function drawLegend(counts){const L=$("legend");L.replaceChildren();for(const s 
   const active=F.statuses.has(s);
   const dim=F.statuses.size&&!active;
   const d=el("div",{style:"opacity:"+(dim?".35":"1")+";border-radius:4px;padding:1px 4px"},el("i",{class:"sw",style:"background:"+COLOR[s]}),s);
-  L.append(d);}}
+  L.append(d);}
+  const acrylicCount=Object.keys(acrylicFlags).length;
+  if(acrylicCount){const d=el("div",{style:"border-radius:4px;padding:1px 4px;border:1px solid #f0c97a;background:#fff8e6"},el("i",{class:"sw",style:"background:#ffb733;border-radius:50%"}),el("span",{style:"color:#7a5500;font-weight:600"},"🟡 Plexi"),el("span",{style:"color:#7a5500;font-weight:600;margin-left:4px"},fmt(acrylicCount)));L.append(d);}}
 function drawDonut(counts,total){
   const svg=$("donut");svg.replaceChildren();const NS="http://www.w3.org/2000/svg";const R=54,r=36,cx=66,cy=66;let a0=-Math.PI/2;
   const mk=(t,at)=>{const e=document.createElementNS(NS,t);for(const k in at)e.setAttribute(k,at[k]);return e;};
