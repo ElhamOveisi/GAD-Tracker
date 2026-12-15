@@ -391,12 +391,12 @@ let panels=[]; // per model panel: {aid,note,guid,area,type,row}
 let rowsAll=[]; // tracker rows enriched: {group,sub,desc,type,id,sqm,status,level,cat,model:[panelIdx]}
 let acrylicFlags={}; // panelId -> true if flagged as acrylic alternative
 function applyAcrylic3d(){if(view3d)view3d.setAcrylic(new Set(Object.keys(acrylicFlags)));}
-async function loadAcrylicFlags(){try{acrylicFlags=await fetch("api/acrylic").then(r=>r.json());}catch{acrylicFlags={};} applyAcrylic3d();}
+async function loadAcrylicFlags(){try{acrylicFlags=await fetch("api/acrylic").then(r=>r.json());}catch{acrylicFlags={};} applyAcrylic3d(); if(rowsAll.length)applyAll();}
 async function toggleAcrylic(panelId){
   const res=await fetch("api/acrylic/"+encodeURIComponent(panelId),{method:"POST"});
   const d=await res.json();
   if(d.acrylic)acrylicFlags[panelId]={};else delete acrylicFlags[panelId];
-  applyAcrylic3d();
+  applyAcrylic3d();if(rowsAll.length)applyAll();
   return !!d.acrylic;
 }
 let rowsFiltered=[]; // current filtered subset used by both drawTable and drawSummary
